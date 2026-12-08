@@ -200,7 +200,39 @@ Example approval request body (use the exact command shown in the prior response
 }
 ```
 
-## 6) Response handling and error cases
+## 6) Background shopping and job-search workflows
+
+Open the Persian-language progress dashboard at `http://localhost:8080/workflow-dashboard.html`.
+It submits research tasks to a background worker and displays progress, results, and a persisted event history.
+Tasks are stored in the H2 database and remain visible after an application restart.
+
+The REST API is also available directly:
+
+```http
+POST /api/agent-workflows/shopping
+Content-Type: application/json
+
+{"request":"wireless noise-cancelling headphones","maximumPrice":10000000}
+```
+
+```http
+POST /api/agent-workflows/jobs
+Content-Type: application/json
+
+{"request":"Junior Java backend roles in Tehran or remote; Spring Boot experience"}
+```
+
+Use `GET /api/agent-workflows/dashboard` to list the latest 100 tasks and
+`GET /api/agent-workflows/tasks/{id}` to view one task, including its progress events and research output.
+Shopping `maximumPrice` is in toman.
+The worker uses the existing public-web-search tool; search coverage depends on the available results and model.
+
+**External actions are not automated.** The current project has no Digikala checkout or job-board
+application integration. These workflows stop at `NEEDS_REVIEW`: verify prices, availability, and job
+details yourself, then complete checkout or submit the application directly. The agent will not log in,
+place orders, or submit applications.
+
+## 7) Response handling and error cases
 
 The app sanitizes the AI output before returning it, removing HTML tags and unwanted formatting characters.
 
@@ -216,7 +248,7 @@ The app sanitizes the AI output before returning it, removing HTML tags and unwa
 }
 ```
 
-## 7) Quick checklist
+## 8) Quick checklist
 
 - Run Ollama and install the configured `OLLAMA_MODEL` first
 - Restart the application after changing Ollama settings
@@ -225,7 +257,7 @@ The app sanitizes the AI output before returning it, removing HTML tags and unwa
 - Use JSON body with a `message` field
 - Check for `504` when the model times out
 
-## 8) Example of a complete request
+## 9) Example of a complete request
 
 ```bash
 curl --location --request POST 'http://localhost:8080/api/mentor/chat?userId=demo-user' \

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>داشبورد ایجنت‌ها</title>
+    <style>
+        :root { color-scheme: light; font-family: Tahoma, Arial, sans-serif; background: #f3f5f8; color: #172033; }
+        body { margin: 0 auto; max-width: 1100px; padding: 24px; }
+        h1, h2, p { margin-top: 0; }
+        .notice { padding: 14px; border-radius: 10px; background: #fff3cd; line-height: 1.8; }
+        .forms, .layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 18px 0; }
+        section, .task, .detail { background: white; border: 1px solid #e1e6ed; border-radius: 12px; padding: 18px; }
+        label { display: block; margin: 12px 0 6px; font-weight: bold; }
+        textarea, input { box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #bbc5d2; border-radius: 7px; font: inherit; }
+        textarea { min-height: 82px; resize: vertical; }
+        button { cursor: pointer; border: 0; border-radius: 7px; padding: 10px 14px; margin-top: 12px; color: white; background: #245cc5; font: inherit; }
+        button.secondary { background: #596579; }
+        .tasks { display: grid; gap: 10px; align-content: start; }
+        .task { cursor: pointer; text-align: right; }
+        .task.selected { outline: 2px solid #245cc5; }
+        .task p { margin: 8px 0; }
+        progress { width: 100%; height: 12px; }
+        .muted { color: #586477; font-size: .92em; line-height: 1.7; }
+        .events { padding-right: 20px; line-height: 1.9; }
+        pre { direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f6fa; padding: 12px; border-radius: 8px; }
+        #message { min-height: 24px; color: #9c2c2c; }
+        @media (max-width: 600px) { body { padding: 14px; } }
+    </style>
+</head>
+<body>
+<h1>داشبورد ایجنت‌های پس‌زمینه</h1>
+<p class="notice">ایجنت‌ها فقط جستجو و پیشنهاد آماده می‌کنند. خرید نهایی و ارسال درخواست استخدام انجام نمی‌شود؛
+    اطلاعات را بررسی کنید و خودتان اقدام کنید. جزئیات قیمت و آگهی ممکن است تغییر کند.</p>
+<div id="message" role="status"></div>
+<div class="forms">
+    <section>
+        <h2>جستجوی محصول دیجی‌کالا</h2>
+        <form id="shopping-form">
+            <label for="product-request">چه محصولی می‌خواهید؟</label>
+            <textarea id="product-request" maxlength="2000" required placeholder="مدل، ویژگی‌ها یا توضیحات محصول"></textarea>
+            <label for="maximum-price">حداکثر قیمت (تومان، اختیاری)</label>
+            <input id="maximum-price" type="number" min="1" step="1">
+            <button type="submit">شروع جستجوی محصول</button>
+        </form>
+    </section>
+    <section>
+        <h2>جستجوی موقعیت شغلی</h2>
+        <form id="jobs-form">
+            <label for="job-request">معیارهای شغل موردنظر</label>
+            <textarea id="job-request" maxlength="2000" required placeholder="عنوان شغلی، مهارت‌ها، شهر یا دورکاری"></textarea>
+            <button type="submit">شروع جستجوی شغل</button>
+        </form>
+    </section>
+</div>
+<div class="layout">
+    <section>
+        <h2>کارها <span id="task-count" class="muted"></span></h2>
+        <div id="tasks" class="tasks"></div>
+    </section>
+    <section class="detail">
+        <h2>جزئیات و پیشرفت</h2>
+        <div id="task-detail" class="muted">برای دیدن جزئیات، یک کار را انتخاب کنید.</div>
+    </section>
+</div>
+<script>
+    const tasksElement = document.getElementById("tasks");
+    const detailElement = document.getElementById("task-detail");
+    const messageElement = document.getElementById("message");
+    const selectedTaskIds = new Set();
+    let activeTaskId = null;
+    const statusLabels = {
+        QUEUED: "در صف", RUNNING: "در حال اجرا", NEEDS_REVIEW: "آماده بررسی",
+        FAILED: "ناموفق"
+    };
+
+    async function request(url, options) {
+        const response = await fetch(url, options);
+        if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.message || "درخواست انجام نشد.");
+        }
+        return response.json();
+    }
+
+    function addText(parent, tag, text, className) {
+        const element = document.createElement(tag);
+        element.textContent = text || "";
+        if (className) element.className = className;
+        parent.appendChild(element);
+        return element;
+    }
+
+    function formatDate(value) {
+        return value ? new Date(value).toLocaleString("fa-IR") : "";
+    }
+
+    async function refreshDashboard() {
+        try {
+            const data = await request("/api/agent-workflows/dashboard");
+            document.getElementById("task-count").textContent = `(${data.total})`;
+            tasksElement.replaceChildren();
+            if (data.tasks.length === 0) addText(tasksElement, "p", "هنوز کاری ثبت نشده است.", "muted");
+            data.tasks.forEach(task => {
+                const card = document.createElement("article");
+                card.className = "task" + (task.id === activeTaskId ? " selected" : "");
+                card.tabIndex = 0;
+                card.setAttribute("role", "button");
+                card.addEventListener("click", () => selectTask(task.id));
+                card.addEventListener("keydown", event => {
+                    if (event.key === "Enter" || event.key === " ") selectTask(task.id);
+                });
+                addText(card, "strong", task.type === "SHOPPING" ? "خرید دیجی‌کالا" : "جستجوی شغل");
+                addText(card, "p", task.request);
+                addText(card, "p", `${statusLabels[task.status] || task.status} — ${task.progress}%`);
+                const progress = document.createElement("progress");
+                progress.max = 100;
+                progress.value = task.progress;
+                card.appendChild(progress);
+                addText(card, "p", task.progressMessage, "muted");
+                addText(card, "small", formatDate(task.updatedAt), "muted");
+                tasksElement.appendChild(card);
+            });
+            if (activeTaskId && selectedTaskIds.has(activeTaskId)) await loadTask(activeTaskId);
+            messageElement.textContent = "";
+        } catch (error) {
+            messageElement.textContent = error.message;
+        }
+    }
+
+    async function selectTask(id) {
+        activeTaskId = id;
+        selectedTaskIds.add(id);
+        await loadTask(id);
+        await refreshDashboard();
+    }
+
+    async function loadTask(id) {
+        try {
+            const task = await request(`/api/agent-workflows/tasks/${encodeURIComponent(id)}`);
+            detailElement.replaceChildren();
+            addText(detailElement, "p", task.type === "SHOPPING" ? "خرید دیجی‌کالا" : "جستجوی شغل");
+            addText(detailElement, "p", `وضعیت: ${statusLabels[task.status] || task.status} — ${task.progress}%`);
+            const progress = document.createElement("progress");
+            progress.max = 100;
+            progress.value = task.progress;
+            detailElement.appendChild(progress);
+            addText(detailElement, "p", task.progressMessage, "muted");
+            if (task.maximumPrice) addText(detailElement, "p", `حداکثر قیمت: ${task.maximumPrice}`);
+            if (task.result) {
+                const parsed = JSON.parse(task.result);
+                addText(detailElement, "h3", "نتیجه جستجو");
+                addText(detailElement, "pre", parsed.answer);
+                (parsed.searchObservations || []).forEach(item => {
+                    addText(detailElement, "h3", `جستجو: ${item.name}`);
+                    addText(detailElement, "pre", item.observation);
+                });
+            }
+            if (task.error) addText(detailElement, "p", task.error);
+            addText(detailElement, "h3", "تاریخچه");
+            const events = document.createElement("ol");
+            events.className = "events";
+            task.events.forEach(event => addText(events, "li",
+                `${event.message} (${formatDate(event.createdAt)})`));
+            detailElement.appendChild(events);
+        } catch (error) {
+            messageElement.textContent = error.message;
+        }
+    }
+
+    async function createTask(url, body, form) {
+        messageElement.textContent = "کار در حال ثبت است...";
+        try {
+            const task = await request(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            form.reset();
+            activeTaskId = task.id;
+            selectedTaskIds.add(task.id);
+            messageElement.textContent = "کار ثبت شد.";
+            await refreshDashboard();
+        } catch (error) {
+            messageElement.textContent = error.message;
+        }
+    }
+
+    document.getElementById("shopping-form").addEventListener("submit", event => {
+        event.preventDefault();
+        const price = document.getElementById("maximum-price").value;
+        createTask("/api/agent-workflows/shopping", {
+            request: document.getElementById("product-request").value,
+            maximumPrice: price ? Number(price) : null
+        }, event.currentTarget);
+    });
+    document.getElementById("jobs-form").addEventListener("submit", event => {
+        event.preventDefault();
+        createTask("/api/agent-workflows/jobs", {
+            request: document.getElementById("job-request").value
+        }, event.currentTarget);
+    });
+
+    refreshDashboard();
+    window.setInterval(refreshDashboard, 3000);
+</script>
+</body>
+</html>

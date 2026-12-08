@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.InterruptedIOException;
@@ -17,6 +18,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -77,6 +79,17 @@ class ChatBotApplicationTests {
                         .content("{\"message\":\"try again\"}"))
                 .andExpect(status().isGatewayTimeout())
                 .andExpect(jsonPath("$.error").value("Gateway Timeout"));
+    }
+
+    @Test
+    void workflowDashboardApiAndPageAreAvailable() throws Exception {
+        mockMvc.perform(get("/api/agent-workflows/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tasks").isArray());
+
+        mockMvc.perform(get("/workflow-dashboard.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
     }
 
     @Test
