@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -105,5 +106,33 @@ class AgentWorkflowServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> workflows.createShoppingTask("Laptop", new BigDecimal("10000000000")));
         assertEquals(0, workflows.dashboard().total());
+    }
+
+    @Test
+    void retriesFailedTaskWithItsOriginalRequestAndShoppingBudget() {
+        AgentWorkflowService workflows = new AgentWorkflowService(jdbcTemplate, agent,
+                new ObjectMapper(), Runnable::run);
+        AgentWorkflowService.TaskDetails failed = workflows.createShoppingTask(
+                "Headphones", new BigDecimal("5000000"));
+        jdbcTemplate.update("update agent_workflow_tasks set status = 'FAILED' where id = ?",
+                failed.id());
+
+        AgentWorkflowService.TaskDetails retried = workflows.retryTask(failed.id());
+
+        assertNotEquals(failed.id(), retried.id());
+        assertEquals(AgentWorkflowService.TaskType.SHOPPING, retried.type());
+        assertEquals("Headphones", retried.request());
+        assertEquals(new BigDecimal("5000000.00"), retried.maximumPrice());
+        assertEquals("NEEDS_REVIEW", retried.status());
+        assertEquals("FAILED", workflows.getTask(failed.id()).status());
+    }
+
+    @Test
+    void rejectsRetryForTasksThatHaveNotFailed() {
+        AgentWorkflowService workflows = new AgentWorkflowService(jdbcTemplate, agent,
+                new ObjectMapper(), Runnable::run);
+        AgentWorkflowService.TaskDetails completed = workflows.createJobSearchTask("Java roles");
+
+        assertThrows(IllegalArgumentException.class, () -> workflows.retryTask(completed.id()));
     }
 }

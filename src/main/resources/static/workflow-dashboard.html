@@ -157,6 +157,28 @@
                 });
             }
             if (task.error) addText(detailElement, "p", task.error);
+            if (task.status === "FAILED") {
+                const retryButton = document.createElement("button");
+                retryButton.type = "button";
+                retryButton.textContent = "تلاش دوباره";
+                retryButton.addEventListener("click", async () => {
+                    retryButton.disabled = true;
+                    try {
+                        const retried = await request(
+                            `/api/agent-workflows/tasks/${encodeURIComponent(id)}/retry`,
+                            { method: "POST" }
+                        );
+                        activeTaskId = retried.id;
+                        selectedTaskIds.add(retried.id);
+                        messageElement.textContent = "درخواست دوباره ثبت شد.";
+                        await refreshDashboard();
+                    } catch (error) {
+                        messageElement.textContent = error.message;
+                        retryButton.disabled = false;
+                    }
+                });
+                detailElement.appendChild(retryButton);
+            }
             addText(detailElement, "h3", "تاریخچه");
             const events = document.createElement("ol");
             events.className = "events";

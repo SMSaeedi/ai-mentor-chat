@@ -90,6 +90,13 @@ public class AgentWorkflowService implements ApplicationRunner {
         return task.toDetails(events);
     }
 
+    public TaskDetails retryTask(String id) {
+        TaskDetails task = getTask(id);
+        if (!"FAILED".equals(task.status()))
+            throw new IllegalArgumentException("Only failed tasks can be retried.");
+        return createTask(task.type(), task.request(), task.maximumPrice());
+    }
+
     @Override
     public void run(ApplicationArguments args) {
         List<String> interruptedTasks = jdbcTemplate.query("""

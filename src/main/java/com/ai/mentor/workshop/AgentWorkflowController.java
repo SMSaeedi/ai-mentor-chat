@@ -28,6 +28,11 @@ public class AgentWorkflowController {
         return workflows.getTask(id);
     }
 
+    @PostMapping("/tasks/{id}/retry")
+    public AgentWorkflowService.TaskDetails retryTask(@PathVariable String id) {
+        return workflows.retryTask(id);
+    }
+
     @PostMapping("/shopping")
     public AgentWorkflowService.TaskDetails createShoppingTask(
             @RequestBody ShoppingTaskRequest request) {
